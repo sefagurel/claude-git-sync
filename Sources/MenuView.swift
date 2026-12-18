@@ -4,6 +4,7 @@ import SwiftUI
 struct MenuView: View {
     @ObservedObject var model: AppModel
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismiss) private var dismiss
     @State private var contentHeight: CGFloat = 0
 
     private var limit: CGFloat {
@@ -70,6 +71,7 @@ struct MenuView: View {
     }
 
     private func showWindow() {
+        dismiss()
         openWindow(id: SyncApp.windowID)
         NSApp.activate(ignoringOtherApps: true)
     }
