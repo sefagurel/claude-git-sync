@@ -143,7 +143,7 @@ final class AppModel: ObservableObject {
     var isSample = false
     var samplePending: [Assignment] = []
 
-    static let suggestedName = "claude-konusmalar"
+    static var suggestedName: String { say("claude-sessions", "claude-konusmalar") }
     static var notClosed: String {
         say("Claude didn't quit. Something may still be running; quit Claude yourself and try again.", "Claude kapanmadı. Süren bir iş olabilir; Claude'u kendiniz kapatıp yeniden deneyin.")
     }

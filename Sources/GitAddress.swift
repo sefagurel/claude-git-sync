@@ -134,7 +134,7 @@ enum Elsewhere {
             try git.prepare()
             guard let tip = try git.fetchTip() else { return Inspection(state: .ready, empty: true) }
             let entries = try git.rootEntries(tip)
-            let ours = try entries.first { $0.name == "README.md" }.flatMap { try git.text($0.oid) }?.contains(GitHub.marker) == true
+            let ours = try entries.first { $0.name == "README.md" }.flatMap { try git.text($0.oid) }.map(GitHub.marks) == true
             let strange = GitHub.strangers(entries.map(\.name))
             return Inspection(state: !ours && !strange.isEmpty ? .foreign(strange) : .ready, ours: ours)
         } catch {

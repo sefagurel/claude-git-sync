@@ -510,7 +510,7 @@ final class SyncEngine {
                     if readme.oid == known {
                         marked = true
                     } else if let content = try git.text(readme.oid) {
-                        marked = content.contains(GitHub.marker)
+                        marked = GitHub.marks(content)
                         if !marked { earlier = content }
                     }
                     if marked { verified = readme.oid }
@@ -536,7 +536,7 @@ final class SyncEngine {
                 git.clearScratch()
                 throw error
             }
-            let commit = try git.commit(base: tip, adds: adds.map { ($0.path, GitHash.blob($0.data)) }, removes: [], message: "Claude Git Sync: depo şablonu")
+            let commit = try git.commit(base: tip, adds: adds.map { ($0.path, GitHash.blob($0.data)) }, removes: [], message: say("Claude Git Sync: repo template", "Claude Git Sync: depo şablonu"))
             let outcome = try git.push(commit)
             git.clearScratch()
             if outcome == .accepted {
@@ -558,7 +558,7 @@ final class SyncEngine {
         let entries = try git.rootEntries(tip)
         let strange = GitHub.strangers(entries.map(\.name))
         guard !strange.isEmpty else { return }
-        if let readme = entries.first(where: { $0.name == "README.md" }), try git.text(readme.oid)?.contains(GitHub.marker) == true {
+        if let readme = entries.first(where: { $0.name == "README.md" }), try git.text(readme.oid).map(GitHub.marks) == true {
             return
         }
         throw Failure(GitHub.foreignText(settings.githubName ?? settings.shown, strange))
@@ -1279,45 +1279,85 @@ final class SyncEngine {
         return jobs
     }
 
-    static let layout = """
-        README.md
-        projects/
-          _home/                                  ev klasörünüz (~)
-            <oturum>.jsonl/                       bir konuşma = bir klasör
-              000000-16777216-<Mac adı>           ilk 16 MB
-              000001-16777216-<Mac adı>           sonraki 16 MB
-              000002-734003-<Mac adı>             sonradan eklenen kısım
-            <oturum>/                             o konuşmanın yan dosyaları
-              subagents/agent-….jsonl/000000-…
-              custom-title.json/000000-…
-          _home-Projects-ornek/                   ~/Projects/ornek
-          -Volumes-Disk/                          ev dışındaki klasörler aynen
-        file-history/<oturum>/<dosya>@v1/000000-… geri alma noktaları
-        desktop/<hesap>/<kuruluş>/local_<oturum>.json/000000-…    o hesabın listesindeki oturum kaydı
-        desktop/<hesap>/<kuruluş>/removed_<oturum>.json/000000-…  "bu hesaptan çıkarıldı" işareti
-        desktop/origins/local_<oturum>.json/000000-…              oturumun ilk açıldığı hesap ve Mac
-        """
+    static var layout: String {
+        say("""
+            README.md
+            projects/
+              _home/                                  your home folder (~)
+                <session>.jsonl/                      one conversation = one folder
+                  000000-16777216-<Mac name>          first 16 MB
+                  000001-16777216-<Mac name>          next 16 MB
+                  000002-734003-<Mac name>            the part added later
+                <session>/                            that conversation's side files
+                  subagents/agent-….jsonl/000000-…
+                  custom-title.json/000000-…
+              _home-Projects-example/                 ~/Projects/example
+              -Volumes-Disk/                          folders outside home, as they are
+            file-history/<session>/<file>@v1/000000-… rewind points
+            desktop/<account>/<org>/local_<session>.json/000000-…    the session's record in that account's list
+            desktop/<account>/<org>/removed_<session>.json/000000-…  "removed from this account" mark
+            desktop/origins/local_<session>.json/000000-…            the account and Mac the session started on
+            """, """
+            README.md
+            projects/
+              _home/                                  ev klasörünüz (~)
+                <oturum>.jsonl/                       bir konuşma = bir klasör
+                  000000-16777216-<Mac adı>           ilk 16 MB
+                  000001-16777216-<Mac adı>           sonraki 16 MB
+                  000002-734003-<Mac adı>             sonradan eklenen kısım
+                <oturum>/                             o konuşmanın yan dosyaları
+                  subagents/agent-….jsonl/000000-…
+                  custom-title.json/000000-…
+              _home-Projects-ornek/                   ~/Projects/ornek
+              -Volumes-Disk/                          ev dışındaki klasörler aynen
+            file-history/<oturum>/<dosya>@v1/000000-… geri alma noktaları
+            desktop/<hesap>/<kuruluş>/local_<oturum>.json/000000-…    o hesabın listesindeki oturum kaydı
+            desktop/<hesap>/<kuruluş>/removed_<oturum>.json/000000-…  "bu hesaptan çıkarıldı" işareti
+            desktop/origins/local_<oturum>.json/000000-…              oturumun ilk açıldığı hesap ve Mac
+            """)
+    }
 
-    static let readme = """
-        # Claude konuşmaları
+    static var readme: String {
+        say("""
+            # Claude sessions
 
-        \(GitHub.marker); elle değiştirmeyin.
+            \(GitHub.marker); don't edit it by hand.
 
-        ## Düzen
+            ## Layout
 
-        ```
-        \(layout)
-        ```
+            ```
+            \(layout)
+            ```
 
-        - Her dosya kendi adını taşıyan bir klasördür; içindeki parçalar sırayla uç uca eklenince dosyanın kendisi çıkar:
-          `cat "<dosya>"/* > geri.jsonl`
-        - Parça adı: sıra numarası, bayt sayısı, parçayı ekleyen Mac. Parçalar sıkıştırılmaz, 16 MB'ı geçmez.
-        - Var olan parça değişmez. Konuşma uzadıkça yalnız yeni kısım yeni parça olarak eklenir.
-        - `_home` her Mac'te o Mac'in ev klasörüdür; kayıtlardaki yollar `${HOME}` ile yazılır.
-        - `desktop/` Claude Desktop'ın hesap başına oturum listesidir; hesaba özel alanlar bulunmaz.
-        - Bir oturum bir hesaptan çıkarılınca kaydı silinmez; yanına `removed_…` işareti konur. İşaret kalkınca oturum o hesaba geri gelir.
+            - Every file is a folder named after it; its parts, joined in order, give back the file itself:
+              `cat "<file>"/* > restored.jsonl`
+            - Part name: sequence number, byte count, the Mac that added the part. Parts aren't compressed and never pass 16 MB.
+            - An existing part never changes. As a conversation grows, only the new part is added as a new piece.
+            - `_home` is each Mac's own home folder; paths in records are written with `${HOME}`.
+            - `desktop/` is Claude Desktop's per-account session list; it holds no account-private fields.
+            - When a session is removed from an account its record isn't deleted; a `removed_…` mark is placed next to it. When the mark goes away the session comes back to that account.
 
-        """
+            """, """
+            # Claude konuşmaları
+
+            \(GitHub.marker); elle değiştirmeyin.
+
+            ## Düzen
+
+            ```
+            \(layout)
+            ```
+
+            - Her dosya kendi adını taşıyan bir klasördür; içindeki parçalar sırayla uç uca eklenince dosyanın kendisi çıkar:
+              `cat "<dosya>"/* > geri.jsonl`
+            - Parça adı: sıra numarası, bayt sayısı, parçayı ekleyen Mac. Parçalar sıkıştırılmaz, 16 MB'ı geçmez.
+            - Var olan parça değişmez. Konuşma uzadıkça yalnız yeni kısım yeni parça olarak eklenir.
+            - `_home` her Mac'te o Mac'in ev klasörüdür; kayıtlardaki yollar `${HOME}` ile yazılır.
+            - `desktop/` Claude Desktop'ın hesap başına oturum listesidir; hesaba özel alanlar bulunmaz.
+            - Bir oturum bir hesaptan çıkarılınca kaydı silinmez; yanına `removed_…` işareti konur. İşaret kalkınca oturum o hesaba geri gelir.
+
+            """)
+    }
 
     func installTemplate() throws {
         try FileOps.ensureDirectory(paths.state)
@@ -1433,7 +1473,7 @@ final class SyncEngine {
                 done += bytes
                 continue
             }
-            let commit = try git.commit(base: tip, adds: adds, removes: removes, message: "\(options.host): \(sentCount) dosya, \(SyncEngine.megabytes(bytes))")
+            let commit = try git.commit(base: tip, adds: adds, removes: removes, message: say("\(options.host): \(sentCount) files, \(SyncEngine.megabytes(bytes))", "\(options.host): \(sentCount) dosya, \(SyncEngine.megabytes(bytes))"))
             enter(.pushing)
             let outcome = try git.push(commit) { [weak self] line in
                 guard let percent = SyncEngine.percent(line, "Writing objects") else { return }

@@ -31,7 +31,10 @@ struct Inspection: Equatable {
 }
 
 enum GitHub {
-    static let marker = "Bu depoyu Claude Git Sync yazar"
+    // Both languages stay recognized so repos made before the language switch keep working.
+    static let markers = ["Bu depoyu Claude Git Sync yazar", "This repo is written by Claude Git Sync"]
+    static var marker: String { say(markers[1], markers[0]) }
+    static func marks(_ text: String) -> Bool { markers.contains { text.contains($0) } }
     static let starterFiles: Set<String> = ["README.md", "LICENSE", ".gitignore"]
     static let ownFolders: Set<String> = ["projects", "file-history", "desktop"]
     static let identityFile = ".claude-git-sync"
@@ -99,7 +102,7 @@ enum GitHub {
             }
             for case let node as [String: Any] in list["nodes"] as? [Any] ?? [] {
                 guard let name = node["nameWithOwner"] as? String,
-                      let text = (node["readme"] as? [String: Any])?["text"] as? String, text.contains(marker) else { continue }
+                      let text = (node["readme"] as? [String: Any])?["text"] as? String, marks(text) else { continue }
                 let pieces = name.split(separator: "/").map(String.init)
                 let extra = pieces.count == 2 ? (try? graph(gh, detail, ["owner": pieces[0], "name": pieces[1]]))?["repository"] as? [String: Any] : nil
                 let commit = (extra?["defaultBranchRef"] as? [String: Any])?["target"] as? [String: Any]
@@ -164,7 +167,7 @@ enum GitHub {
         }
         let name = found["nameWithOwner"] as? String ?? repository
         let empty = found["isEmpty"] as? Bool == true
-        let ours = ((found["readme"] as? [String: Any])?["text"] as? String)?.contains(marker) == true
+        let ours = ((found["readme"] as? [String: Any])?["text"] as? String).map(marks) == true
         let entries = ((found["root"] as? [String: Any])?["entries"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
         let defaultBranch = (found["defaultBranchRef"] as? [String: Any])?["name"] as? String
         let state: RepositoryState
