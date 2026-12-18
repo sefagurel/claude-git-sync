@@ -63,7 +63,7 @@ notarize() {
     esac
     tries=$((tries + 1))
     if [ $tries -ge 360 ]; then
-      echo "Notarization didn't finish in two hours. Check it later: xcrun notarytool info $id --keychain-profile $PROFILE" >&2
+      echo "Notarization didn't finish in two hours. Check it later: xcrun notarytool info $id" >&2
       exit 1
     fi
     sleep 20
