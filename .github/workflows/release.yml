@@ -127,11 +127,16 @@ jobs:
 
       - name: Update the Homebrew cask
         env:
-          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAP_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           sha=$(shasum -a 256 "build/Claude-Git-Sync-$VERSION.dmg" | cut -d' ' -f1)
-          git clone -q "https://x-access-token:$TAP_TOKEN@github.com/sefagurel/homebrew-tap.git" "$RUNNER_TEMP/tap"
+          install -m 600 /dev/null "$RUNNER_TEMP/tap_key"
+          printf '%s\n' "${TAP_KEY%$'\n'}" > "$RUNNER_TEMP/tap_key"
+          gh api meta --jq '.ssh_keys[] | "github.com " + .' > "$RUNNER_TEMP/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/tap_key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts -o BatchMode=yes"
+          git clone -q git@github.com:sefagurel/homebrew-tap.git "$RUNNER_TEMP/tap"
           cd "$RUNNER_TEMP/tap"
           sed -i '' -E "s/^  version \".*\"/  version \"$VERSION\"/; s/^  sha256 \".*\"/  sha256 \"$sha\"/" Casks/claude-git-sync.rb
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
@@ -142,4 +147,4 @@ jobs:
         if: always()
         run: |
           if [ -n "${KEYCHAIN:-}" ]; then security delete-keychain "$KEYCHAIN" || true; fi
-          rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/identity.p12"
+          rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/identity.p12" "$RUNNER_TEMP/tap_key"

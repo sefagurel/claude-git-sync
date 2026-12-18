@@ -387,6 +387,9 @@ Every merge into `main` is built and tested on GitHub (`.github/workflows/releas
 After the maintainer approves the run, the app is signed with the Developer ID certificate, notarized by Apple and
 published as a new release (`v0.1.1`, `v0.1.2`, …); the Homebrew cask is updated at the same time. The signing keys
 live only in a protected `release` environment that runs on `main` and waits for that approval.
+`scripts/setup_release_keys.sh` puts them there in one go: it exports the certificate from the keychain, waits for
+the App Store Connect API key to be downloaded, creates a deploy key for the Homebrew tap and stores them all as
+secrets of that environment.
 
 ### Tests
 

@@ -393,6 +393,9 @@ Uygulama `build/Claude Git Sync.app` olarak, Apple silicon ve Intel için birlik
 Bakımcı çalışmayı onaylayınca uygulama Developer ID sertifikasıyla imzalanır, Apple'ın onayından geçer ve yeni bir
 sürüm olarak yayınlanır (`v0.1.1`, `v0.1.2`, …); Homebrew tarifi de aynı anda güncellenir. İmza anahtarları yalnız
 `main` dalında çalışan ve bu onayı bekleyen korumalı bir `release` ortamında durur.
+`scripts/setup_release_keys.sh` onları tek seferde oraya koyar: sertifikayı anahtar zincirinden dışa aktarır, App Store
+Connect API anahtarının indirilmesini bekler, Homebrew deposu için bir deploy key oluşturur ve hepsini o ortamın sırları
+olarak saklar.
 
 ### Denemeler
 
