@@ -134,6 +134,9 @@ final class AppModel: ObservableObject {
     @Published var previewing = false
     private var reloadedAt: Date?
     private var previewer: SyncEngine?
+    private var updateTimer: Timer?
+    private var stagedUpdate: Updater.Staged?
+    private var lookingForUpdate = false
     @Published var halted = false
     @Published var stopping = false
     private var running: SyncEngine?
@@ -175,6 +178,75 @@ final class AppModel: ObservableObject {
                 self.claudeChanged()
             }
         }
+        startUpdates()
+    }
+
+    private func startUpdates() {
+        if let from = UserDefaults.standard.string(forKey: "updatedFrom") {
+            UserDefaults.standard.removeObject(forKey: "updatedFrom")
+            Log.write(say("update: now running \(Log.number) (was \(from))", "güncelleme: artık \(Log.number) çalışıyor (önceki \(from))"))
+        }
+        if let blocker = Updater.blocker {
+            Log.write(say("update: automatic updates are off: \(blocker)", "güncelleme: kendiliğinden güncelleme kapalı: \(blocker)"))
+            return
+        }
+        updateTimer = Timer.scheduledTimer(withTimeInterval: Updater.interval, repeats: true) { [weak self] _ in
+            self?.lookForUpdate()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in self?.lookForUpdate() }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 30) { self?.lookForUpdate() }
+        }
+    }
+
+    func lookForUpdate() {
+        if let stagedUpdate {
+            installUpdate(stagedUpdate)
+            return
+        }
+        guard !lookingForUpdate else { return }
+        lookingForUpdate = true
+        let paths = paths
+        DispatchQueue.global(qos: .utility).async {
+            let result = Result { try Updater.prepare(paths: paths) }
+            DispatchQueue.main.async {
+                self.lookingForUpdate = false
+                switch result {
+                case .success(let staged?):
+                    self.stagedUpdate = staged
+                    self.installUpdate(staged)
+                case .success(nil):
+                    break
+                case .failure(let error):
+                    Log.write(say("update: \(Log.describe(error))", "güncelleme: \(Log.describe(error))"))
+                }
+            }
+        }
+    }
+
+    private var mainWindowVisible: Bool {
+        NSApp.windows.contains { $0.isVisible && ($0.identifier?.rawValue ?? "").hasPrefix(SyncApp.windowID) }
+    }
+
+    private var readyToRestart: Bool {
+        progress == nil && busy == nil && !stopping && pending.isEmpty && pendingArchive.isEmpty && pendingChange == nil
+            && !(mainWindowVisible && NSApp.isActive)
+    }
+
+    private func installUpdate(_ staged: Updater.Staged) {
+        guard readyToRestart, let lock = try? FileLock(paths.lockFile) else { return }
+        do {
+            try Updater.install(staged, paths: paths)
+        } catch {
+            lock.release()
+            stagedUpdate = nil
+            Log.write(say("update: couldn't install \(staged.version): \(Log.describe(error))", "güncelleme: \(staged.version) kurulamadı: \(Log.describe(error))"))
+            return
+        }
+        lock.release()
+        updateTimer?.invalidate()
+        UserDefaults.standard.set(Log.number, forKey: "updatedFrom")
+        Updater.relaunch(showingWindow: mainWindowVisible)
     }
 
     private func claudeChanged() {

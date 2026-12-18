@@ -62,13 +62,18 @@ through a private Git repository that you own, so the repository is also a compl
 
 The app is signed with a Developer ID certificate and notarized by Apple, so it opens like any other app.
 
+It keeps itself up to date. When it starts, when the Mac wakes and every five minutes it looks for a new release on
+GitHub. It downloads it, checks that it is signed by the same developer and notarized by Apple, and installs it when no
+sync is running, no change is waiting to be applied and you aren't using the window; then it opens again. The previous
+version is kept in `~/.local/share/claude-git-sync/update/previous/`. Builds you make yourself don't update themselves.
+
 Or install it with [Homebrew](https://brew.sh):
 
 ```bash
 brew install --cask sefagurel/tap/claude-git-sync
 ```
 
-`brew upgrade --cask claude-git-sync` updates it later.
+After that the app updates itself.
 
 ### Requirements
 
@@ -357,6 +362,7 @@ The app has a command line mode for scripting and troubleshooting:
 | `purge <session> disk\|all` | Delete a session's files from your Macs, or everywhere |
 | `rewinds <session>`, `cut <session> <rewind>` | List a session's rewinds; delete a rewound message everywhere |
 | `repos`, `inspect <repo>`, `set-remote <repo>`, `create-repo <repo>` | List, inspect, connect or create repositories |
+| `update [install]` | Look for a new release, download it and check its signature (`install`: also put it in place of the app) |
 
 The command line speaks Turkish by default; put `CGS_LANG=en` in front of a command for English messages.
 
@@ -389,7 +395,7 @@ published as a new release (`v0.1.1`, `v0.1.2`, …); the Homebrew cask is updat
 live only in a protected `release` environment that runs on `main` and waits for that approval.
 `scripts/setup_release_keys.sh` puts them there in one go: it exports the certificate from the keychain, waits for
 the App Store Connect API key to be downloaded, creates a deploy key for the Homebrew tap and stores them all as
-secrets of that environment.
+secrets of that environment. Installed apps pick up a new release on their own within a few minutes.
 
 ### Tests
 

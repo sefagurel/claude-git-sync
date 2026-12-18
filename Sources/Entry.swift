@@ -17,6 +17,7 @@ enum Entry {
                 SyncApp.demoPage = page
             }
         }
+        SyncApp.quietLaunch = arguments.contains(Updater.quietFlag)
         if let language = environment["CGS_LANG"].flatMap(Language.init(rawValue:)) { Language.current = language }
         if let state = environment["CGS_DEMO"], !state.isEmpty {
             SyncApp.demo = state

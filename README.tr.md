@@ -62,13 +62,18 @@ Her şey size ait gizli bir Git reposu üzerinden gider; böylece repo, konuşma
 Uygulama bir Developer ID sertifikasıyla imzalanmış ve Apple'ın onayından geçmiştir (notarized); her uygulama gibi
 açılır.
 
+Uygulama kendini güncel tutar. Açılınca, Mac uykudan uyanınca ve beş dakikada bir GitHub'da yeni sürüm var mı bakar.
+Varsa indirir, aynı geliştiricinin imzasını taşıdığını ve Apple'ın onayından geçtiğini denetler; eşitleme sürmüyorken,
+uygulanmayı bekleyen bir değişiklik yokken ve siz pencereyi kullanmıyorken kurar, sonra yeniden açılır. Önceki sürüm
+`~/.local/share/claude-git-sync/update/previous/` içinde durur. Kendi derlediğiniz uygulama kendini güncellemez.
+
 Ya da [Homebrew](https://brew.sh) ile kurun:
 
 ```bash
 brew install --cask sefagurel/tap/claude-git-sync
 ```
 
-Sonradan güncellemek için: `brew upgrade --cask claude-git-sync`.
+Sonrasında uygulama kendini günceller.
 
 ### Gerekenler
 
@@ -361,6 +366,7 @@ Uygulamanın betikler ve sorun giderme için bir komut satırı kipi vardır:
 | `purge <oturum> disk\|all` | Oturumun dosyalarını Mac'lerinizden ya da her yerden siler |
 | `rewinds <oturum>`, `cut <oturum> <geri-sarma>` | Oturumun geri sarmalarını listeler; geri sarılan mesajı her yerden siler |
 | `repos`, `inspect <repo>`, `set-remote <repo>`, `create-repo <repo>` | Repoları listeler, inceler, bağlar ya da oluşturur |
+| `update [install]` | GitHub'da yeni sürüm var mı bakar; varsa indirip imzasını denetler (`install`: uygulamanın yerine de kurar) |
 
 Komut satırı varsayılan olarak Türkçe yazar; İngilizce iletiler için komutun başına `CGS_LANG=en` ekleyin.
 
@@ -395,7 +401,7 @@ sürüm olarak yayınlanır (`v0.1.1`, `v0.1.2`, …); Homebrew tarifi de aynı 
 `main` dalında çalışan ve bu onayı bekleyen korumalı bir `release` ortamında durur.
 `scripts/setup_release_keys.sh` onları tek seferde oraya koyar: sertifikayı anahtar zincirinden dışa aktarır, App Store
 Connect API anahtarının indirilmesini bekler, Homebrew deposu için bir deploy key oluşturur ve hepsini o ortamın sırları
-olarak saklar.
+olarak saklar. Kurulu uygulamalar yeni sürümü birkaç dakika içinde kendiliğinden alır.
 
 ### Denemeler
 

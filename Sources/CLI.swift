@@ -31,6 +31,7 @@ enum CommandLineInterface {
           address A       A adresinin nasıl okunduğunu yaz: tür, sunucu, kimlik, şifresi gizlenmiş hâli
           create-repo R   GitHub'da gizli repo oluştur ve kaydet
           init-repo       Boş depoya düzeni anlatan README'yi koy
+          update [install]  GitHub'da yeni sürüm var mı bak; varsa indirip imzasını doğrula (install: uygulamanın yerine de kur)
 
           --remote R      Bu çalıştırma için repo (sahip/ad ya da tam adres)
           --root K        Claude verisinin durduğu ev klasörü (denemeler için)
@@ -251,6 +252,19 @@ enum CommandLineInterface {
                         if let host = preview.hosts[id] { print("son-devam\t\(id)\t\(host)") }
                     }
                 }
+                return 0
+            case "update":
+                Log.use(paths.state)
+                guard let staged = try Updater.prepare(paths: paths) else {
+                    print("Güncel: \(Log.number)")
+                    return 0
+                }
+                print("\(staged.version) indirildi ve doğrulandı: \(staged.app.path)")
+                guard positional.first == "install" else { return 0 }
+                let lock = try FileLock(paths.lockFile)
+                defer { lock.release() }
+                try Updater.install(staged, paths: paths)
+                print("Kuruldu: \(Bundle.main.bundleURL.path)")
                 return 0
             case "log":
                 Log.use(paths.state)

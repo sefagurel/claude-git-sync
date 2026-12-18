@@ -6,11 +6,15 @@ struct SyncApp: App {
     static let windowSize = NSSize(width: 927, height: 785)
     static var demo: String?
     static var demoPage = Page.sessions
+    static var quietLaunch = false
 
     @StateObject private var model = SyncApp.demo.map(AppModel.sample) ?? AppModel()
 
     init() {
         Theme.stored.apply()
+        if SyncApp.quietLaunch {
+            DispatchQueue.main.async { NSApp.setActivationPolicy(.accessory) }
+        }
     }
 
     var body: some Scene {
@@ -24,7 +28,7 @@ struct SyncApp: App {
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentMinSize)
         .restorationBehavior(.disabled)
-        .defaultLaunchBehavior(.presented)
+        .defaultLaunchBehavior(SyncApp.quietLaunch ? .suppressed : .presented)
         MenuBarExtra {
             MenuView(model: model)
         } label: {
