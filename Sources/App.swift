@@ -16,6 +16,9 @@ struct SyncApp: App {
     var body: some Scene {
         Window("Claude Git Sync", id: SyncApp.windowID) {
             MainWindow(model: model, start: SyncApp.demoPage)
+                // Closing the window leaves only the menu bar item; the Dock icon comes back with the window.
+                .onAppear { NSApp.setActivationPolicy(.regular) }
+                .onDisappear { NSApp.setActivationPolicy(.accessory) }
         }
         .defaultSize(width: SyncApp.windowSize.width, height: SyncApp.windowSize.height)
         .windowStyle(.hiddenTitleBar)
