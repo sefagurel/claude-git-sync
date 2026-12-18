@@ -269,10 +269,13 @@ enum Snapshot {
         window.orderFrontRegardless()
         host.layoutSubtreeIfNeeded()
         RunLoop.current.run(until: Date().addingTimeInterval(1.2))
-        guard let image = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+        let bounds = host.bounds
+        guard let image = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(bounds.width) * 2, pixelsHigh: Int(bounds.height) * 2, bitsPerSample: 8, samplesPerPixel: 4,
+                                           hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else {
             throw Failure(say("The picture couldn't be taken", "görüntü alınamadı"))
         }
-        host.cacheDisplay(in: host.bounds, to: image)
+        image.size = bounds.size
+        host.cacheDisplay(in: bounds, to: image)
         guard let data = image.representation(using: .png, properties: [:]) else {
             throw Failure(say("The picture couldn't be written", "görüntü yazılamadı"))
         }
