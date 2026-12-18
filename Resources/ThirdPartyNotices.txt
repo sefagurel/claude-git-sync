@@ -1,5 +1,6 @@
 Claude Git Sync bundles a modified build of cc-same for account switching.
 Source of the original project: https://github.com/songkeys/cc-same
+Source of this build: the engine/ folder of https://github.com/sefagurel/claude-git-sync
 
 MIT License
 

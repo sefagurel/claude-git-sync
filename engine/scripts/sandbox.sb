@@ -1,0 +1,12 @@
+;; Derleme ve testler için: ağ yok, ev klasörünün yalnız izin verilen yerleri okunur ve yazılır.
+;; Bağımlılıkların build.rs ve proc-macro kodu derlemede çalıştığı için gerekli.
+(version 1)
+(allow default)
+(deny network*)
+(deny file-read* (subpath (param "REAL_HOME")))
+(deny file-write* (subpath (param "REAL_HOME")))
+;; Yalnız dosya bilgisi: cargo üst klasörlerin yolunu çözerken gerekiyor; içerik okunmaz, liste alınmaz.
+(allow file-read-metadata (subpath (param "REAL_HOME")))
+(allow file-read* file-write* (subpath (param "WORK_DIR")))
+(allow file-read* (subpath (param "ENGINE_DIR")))
+(allow file-read* (subpath (param "RUSTUP_HOME")))

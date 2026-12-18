@@ -3,8 +3,16 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 IDENTITY="${SIGN_IDENTITY:-}"
 PROFILE="${NOTARY_PROFILE:-}"
-if [ -z "$IDENTITY" ] || [ -z "$PROFILE" ]; then
+if [ -n "${NOTARY_KEY_PATH:-}" ]; then
+  AUTH=(--key "$NOTARY_KEY_PATH" --key-id "${NOTARY_KEY_ID:?NOTARY_KEY_ID is missing}" --issuer "${NOTARY_ISSUER:?NOTARY_ISSUER is missing}")
+elif [ -n "$PROFILE" ]; then
+  AUTH=(--keychain-profile "$PROFILE")
+else
+  AUTH=()
+fi
+if [ -z "$IDENTITY" ] || [ ${#AUTH} -eq 0 ]; then
   echo "Usage: SIGN_IDENTITY='Developer ID Application: Name (TEAMID)' NOTARY_PROFILE=<notarytool keychain profile> scripts/notarize.sh [output.dmg]" >&2
+  echo "   or: SIGN_IDENTITY=… NOTARY_KEY_PATH=AuthKey.p8 NOTARY_KEY_ID=… NOTARY_ISSUER=… scripts/notarize.sh [output.dmg]" >&2
   exit 2
 fi
 APP="$ROOT/build/Claude Git Sync.app"
@@ -27,7 +35,7 @@ field() {
 notarize() {
   local file="$1" reply="" id="" state="" tries=0 attempt
   for attempt in 1 2 3; do
-    reply="$(xcrun notarytool submit "$file" --keychain-profile "$PROFILE" --output-format json 2>&1)" || true
+    reply="$(xcrun notarytool submit "$file" "${AUTH[@]}" --output-format json 2>&1)" || true
     id="$(field id "$reply")"
     if [ -n "$id" ]; then
       break
@@ -40,7 +48,7 @@ notarize() {
   [ -n "$id" ] || { echo "Could not submit $(basename "$file") for notarization" >&2; exit 1; }
   echo "Submitted $(basename "$file"): $id"
   while true; do
-    reply="$(xcrun notarytool info "$id" --keychain-profile "$PROFILE" --output-format json 2>&1)" || true
+    reply="$(xcrun notarytool info "$id" "${AUTH[@]}" --output-format json 2>&1)" || true
     state="$(field status "$reply")"
     case "$state" in
       Accepted)
@@ -48,7 +56,7 @@ notarize() {
         return 0 ;;
       Invalid|Rejected)
         echo "Notarization $state for $(basename "$file"):" >&2
-        xcrun notarytool log "$id" --keychain-profile "$PROFILE" >&2 || true
+        xcrun notarytool log "$id" "${AUTH[@]}" >&2 || true
         exit 1 ;;
       "")
         echo "Couldn't read the status, retrying: $(echo "$reply" | tail -1)" >&2 ;;

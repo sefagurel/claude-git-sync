@@ -381,9 +381,18 @@ Uygulama `build/Claude Git Sync.app` olarak, Apple silicon ve Intel için birlik
   ayrıca DMG oluşturur.
 - `scripts/notarize.sh` uygulamayı Developer ID sertifikasıyla imzalar, Apple'ın onayından geçirir ve imzalı bir DMG
   oluşturur.
-- **Geç** ve **Giriş yap** düğmeleri [cc-same](https://github.com/songkeys/cc-same)'in bir derlemesini kullanır.
-  `build.sh`, `CC_SAME` değişkeninin gösterdiği dosyayı pakete koyar. O olmadan bu iki düğme motorun bulunamadığını
-  söyler; geri kalan her şey çalışır.
+- **Geç** ve **Giriş yap** düğmeleri `engine/` klasöründeki hesap motorunu kullanır; bu, Rust ile yazılmış
+  [cc-same](https://github.com/songkeys/cc-same)'in değiştirilmiş bir derlemesidir. `scripts/build_engine.sh` onu iki
+  işlemci türü için `build/engine/cc-same` olarak derler ([Rust](https://rustup.rs) gerekir); `build.sh` motoru oradan
+  ya da `CC_SAME` değişkeninin gösterdiği yerden pakete koyar. O olmadan bu iki düğme motorun bulunamadığını söyler;
+  geri kalan her şey çalışır.
+
+### Sürümler
+
+`main` dalına giren her birleştirme ve her pull request GitHub'da derlenip denenir (`.github/workflows/release.yml`).
+Bakımcı çalışmayı onaylayınca uygulama Developer ID sertifikasıyla imzalanır, Apple'ın onayından geçer ve yeni bir
+sürüm olarak yayınlanır (`v0.1.1`, `v0.1.2`, …); Homebrew tarifi de aynı anda güncellenir. İmza anahtarları yalnız
+`main` dalında çalışan ve bu onayı bekleyen korumalı bir `release` ortamında durur.
 
 ### Denemeler
 
@@ -411,7 +420,8 @@ kendisi yapar).
 ## Teşekkür
 
 Hesap değiştirme, Songkeys'in MIT lisanslı [cc-same](https://github.com/songkeys/cc-same) projesini kullanır.
-Uygulama onun değiştirilmiş bir derlemesini içerir; lisansı uygulamanın içinde bulunur.
+Uygulama onun değiştirilmiş bir derlemesini içerir; kaynağı `engine/` klasöründedir (değişiklikler
+`engine/UPSTREAM.md` içinde) ve lisansı uygulamanın içinde bulunur.
 
 ## Lisans
 

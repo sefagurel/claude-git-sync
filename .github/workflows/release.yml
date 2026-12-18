@@ -1,0 +1,140 @@
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+  pull_request:
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build the account engine
+        run: zsh scripts/build_engine.sh "$PWD/build/engine/cc-same"
+
+      - name: Test the account engine
+        working-directory: engine
+        run: cargo test --locked
+
+      - name: Build the app and run the test suites
+        run: CC_SAME="$PWD/build/engine/cc-same" zsh scripts/release.sh
+
+      - name: Check that the engine is bundled
+        run: test -x "build/Claude Git Sync.app/Contents/MacOS/cc-same"
+
+      - name: Pack the app
+        run: ditto -c -k --keepParent "build/Claude Git Sync.app" build/app.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app
+          path: build/app.zip
+          retention-days: 14
+
+  release:
+    name: Sign, notarize and publish
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.RELEASES_ENABLED == 'true'
+    runs-on: macos-26
+    timeout-minutes: 120
+    environment: release
+    permissions:
+      contents: write
+    env:
+      SIGN_IDENTITY: 'Developer ID Application: Sefa Gurel (ZLBNC8V737)'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+          path: build
+
+      - name: Unpack the app
+        run: ditto -x -k build/app.zip build && rm build/app.zip
+
+      - name: Choose the version
+        id: version
+        run: |
+          base=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Resources/Info.plist)
+          prefix=${base%.*}
+          last=$(git tag --list "v$prefix.*" --sort=-v:refname | head -1)
+          if [ -z "$last" ]; then version="$prefix.0"; else version="$prefix.$(( ${last##*.} + 1 ))"; fi
+          plist="build/Claude Git Sync.app/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" "$plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $GITHUB_RUN_NUMBER" "$plist"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Releasing $version"
+
+      - name: Set up signing
+        env:
+          P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password=$(openssl rand -hex 24)
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/identity.p12"
+          security import "$RUNNER_TEMP/identity.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/identity.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          echo "$NOTARY_KEY" | base64 --decode > "$RUNNER_TEMP/notary.p8"
+          echo "KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+
+      - name: Sign, notarize and build the DMG
+        env:
+          NOTARY_KEY_PATH: ${{ runner.temp }}/notary.p8
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+        run: zsh scripts/notarize.sh "$PWD/build/Claude-Git-Sync-${{ steps.version.outputs.version }}.dmg"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "v$VERSION" "build/Claude-Git-Sync-$VERSION.dmg" \
+            --title "Claude Git Sync $VERSION" --generate-notes --target "$GITHUB_SHA"
+
+      - name: Update the Homebrew cask
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          sha=$(shasum -a 256 "build/Claude-Git-Sync-$VERSION.dmg" | cut -d' ' -f1)
+          git clone -q "https://x-access-token:$TAP_TOKEN@github.com/sefagurel/homebrew-tap.git" "$RUNNER_TEMP/tap"
+          cd "$RUNNER_TEMP/tap"
+          sed -i '' -E "s/^  version \".*\"/  version \"$VERSION\"/; s/^  sha256 \".*\"/  sha256 \"$sha\"/" Casks/claude-git-sync.rb
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -qam "Update claude-git-sync to $VERSION"
+          git push -q
+
+      - name: Clean up
+        if: always()
+        run: |
+          if [ -n "${KEYCHAIN:-}" ]; then security delete-keychain "$KEYCHAIN" || true; fi
+          rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/identity.p12"

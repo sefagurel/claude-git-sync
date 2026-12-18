@@ -1,0 +1,23 @@
+[package]
+name = "cc-same"
+description = "The engine of Claude Session Sync (command line)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+default-run = "cc-same"
+
+[[bin]]
+name = "cc-same"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+cc-same-core.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

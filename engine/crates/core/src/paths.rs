@@ -1,0 +1,302 @@
+//! Where Claude Desktop keeps its data on each platform, and where we keep ours.
+//!
+//! | | Claude Desktop data | Desktop logs | cc-same state |
+//! |---|---|---|---|
+//! | macOS | `~/Library/Application Support/Claude` | `~/Library/Logs/Claude` | `~/.local/share/claude-session-sync/engine` |
+//! | Windows | `%APPDATA%\Claude` (Store build: `%LOCALAPPDATA%\Claude-Data\<package>`, before Desktop 3 `%LOCALAPPDATA%\Packages\<package>\LocalCache\Roaming\Claude`) | `<data>\logs` | the same |
+//! | Linux | `~/.config/Claude` | `<data>/logs` | the same |
+//!
+//! Every location can be overridden with an environment variable (`CC_SAME_USER_DATA`,
+//! `CC_SAME_STATE_DIR`, `CC_SAME_DESKTOP_LOG_DIR`, `CC_SAME_PROJECTS`, `CC_SAME_CLAUDE_JSON`).
+
+use crate::model::Surface;
+use std::env;
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Debug)]
+pub struct Paths {
+    /// Claude Desktop's user data directory.
+    pub user_data: PathBuf,
+    /// Claude Desktop's log directory (holds `main.log`).
+    pub desktop_logs: PathBuf,
+    /// Our state: config, snapshots, trash, lock.
+    pub state_dir: PathBuf,
+    /// Claude Code transcript roots (`~/.claude/projects`, `$CLAUDE_CONFIG_DIR/projects`).
+    pub projects: Vec<PathBuf>,
+    /// Claude Code user settings (`cleanupPeriodDays` lives here).
+    pub claude_settings: PathBuf,
+    /// Where Claude Code reads file-based managed settings (`managed-settings.json` and
+    /// `managed-settings.d/`), which an organization uses to override user settings.
+    pub managed_settings: PathBuf,
+    /// Claude Code CLI state (its `oauthAccount` labels an account with an email).
+    pub claude_json: PathBuf,
+    /// Where Codex keeps its data (`CODEX_HOME`). Its sign-in file is never read.
+    pub codex_home: PathBuf,
+    /// The home folder, which other Macs may have under another name.
+    pub home: PathBuf,
+}
+
+impl Paths {
+    /// Default locations for this platform, honouring the `CC_SAME_*` overrides.
+    pub fn detect() -> Paths {
+        let user_data = env_path("CC_SAME_USER_DATA").unwrap_or_else(default_user_data);
+        let state_dir = env_path("CC_SAME_STATE_DIR").unwrap_or_else(default_state_dir);
+        Paths::new(user_data, state_dir)
+    }
+
+    pub fn new(user_data: PathBuf, state_dir: PathBuf) -> Paths {
+        let desktop_logs = env_path("CC_SAME_DESKTOP_LOG_DIR").unwrap_or_else(|| default_desktop_logs(&user_data));
+        let claude_home = env_path("CLAUDE_CONFIG_DIR").unwrap_or_else(|| home().join(".claude"));
+        let projects = match env::var_os("CC_SAME_PROJECTS") {
+            Some(v) if !v.is_empty() => env::split_paths(&v).collect(),
+            _ => {
+                let mut roots = vec![home().join(".claude").join("projects")];
+                if let Some(dir) = env_path("CLAUDE_CONFIG_DIR") {
+                    roots.push(dir.join("projects"));
+                }
+                roots
+            }
+        };
+        Paths {
+            user_data,
+            desktop_logs,
+            state_dir,
+            projects,
+            claude_settings: claude_home.join("settings.json"),
+            managed_settings: default_managed_settings(),
+            claude_json: env_path("CC_SAME_CLAUDE_JSON").unwrap_or_else(|| home().join(".claude.json")),
+            codex_home: env_path("CC_SAME_CODEX_HOME").unwrap_or_else(default_codex_home),
+            home: home(),
+        }
+    }
+
+    pub fn surface_root(&self, surface: Surface) -> PathBuf {
+        self.user_data.join(surface.dir_name())
+    }
+
+    /// Desktop's local Cowork sessions. Not synced; their records name the account's email.
+    pub fn cowork_sessions(&self) -> PathBuf {
+        self.user_data.join("local-agent-mode-sessions")
+    }
+
+    pub fn desktop_config(&self) -> PathBuf {
+        self.user_data.join("config.json")
+    }
+
+    pub fn config_file(&self) -> PathBuf {
+        self.state_dir.join("config.json")
+    }
+
+    pub fn state_file(&self) -> PathBuf {
+        self.state_dir.join("state.json")
+    }
+
+    pub fn snapshots_dir(&self) -> PathBuf {
+        self.state_dir.join("snapshots")
+    }
+
+    pub fn trash_dir(&self) -> PathBuf {
+        self.state_dir.join("trash")
+    }
+
+    pub fn lock_file(&self) -> PathBuf {
+        self.state_dir.join("lock")
+    }
+
+    /// What device sync keeps: its key, the local copy of the repository, the mirror folder.
+    pub fn hub_dir(&self) -> PathBuf {
+        self.state_dir.join("hub")
+    }
+
+    /// What the background agent did.
+    pub fn log_file(&self) -> PathBuf {
+        self.state_dir.join("agent-sync.log")
+    }
+
+    /// The background agent says it is alive here.
+    pub fn heartbeat_file(&self) -> PathBuf {
+        self.state_dir.join("agent.json")
+    }
+
+    /// What CC Same last changed in Claude Code's settings, so it can be put back.
+    pub fn retention_undo_file(&self) -> PathBuf {
+        self.state_dir.join("retention-undo.json")
+    }
+
+    /// The accounts seen so far.
+    pub fn roster_file(&self) -> PathBuf {
+        self.state_dir.join("accounts.json")
+    }
+
+    /// Claude Desktop's record of plan usage, per organization.
+    pub fn usage_history(&self) -> PathBuf {
+        self.user_data.join("plan-usage-history.json")
+    }
+}
+
+/// Claude Code's system directory for managed settings.
+fn default_managed_settings() -> PathBuf {
+    if cfg!(target_os = "macos") {
+        PathBuf::from("/Library/Application Support/ClaudeCode")
+    } else if cfg!(windows) {
+        PathBuf::from(r"C:\Program Files\ClaudeCode")
+    } else {
+        PathBuf::from("/etc/claude-code")
+    }
+}
+
+pub fn home() -> PathBuf {
+    dirs::home_dir().unwrap_or_else(|| PathBuf::from("."))
+}
+
+fn env_path(key: &str) -> Option<PathBuf> {
+    env::var_os(key).filter(|v| !v.is_empty()).map(PathBuf::from)
+}
+
+/// Electron's `userData` for an app named "Claude".
+pub fn default_user_data() -> PathBuf {
+    #[cfg(windows)]
+    if let Some(p) = windows_user_data() {
+        return p;
+    }
+    dirs::config_dir().unwrap_or_else(home).join("Claude")
+}
+
+#[cfg(windows)]
+fn windows_user_data() -> Option<PathBuf> {
+    newest_windows_user_data(dirs::config_dir().as_deref(), dirs::data_local_dir().as_deref())
+}
+
+/// The installer's build keeps its data in `%APPDATA%\Claude`. A Microsoft Store (MSIX) build
+/// keeps it in `%LOCALAPPDATA%\Claude-Data\<package family>` since Desktop 3, which moves it
+/// there from the package's virtualised `%APPDATA%` and leaves only a marker behind. Use whichever
+/// copy Desktop touched last.
+#[cfg(any(windows, test))]
+fn newest_windows_user_data(roaming: Option<&Path>, local: Option<&Path>) -> Option<PathBuf> {
+    use std::fs;
+    use std::time::SystemTime;
+
+    let mut best: Option<(SystemTime, PathBuf)> = None;
+    let mut consider = |dir: PathBuf| {
+        let modified = fs::metadata(dir.join("config.json")).and_then(|m| m.modified());
+        if let Ok(t) = modified {
+            if best.as_ref().is_none_or(|(b, _)| t > *b) {
+                best = Some((t, dir));
+            }
+        }
+    };
+    if let Some(roaming) = roaming {
+        consider(roaming.join("Claude"));
+    }
+    if let Some(local) = local {
+        for e in fs::read_dir(local.join("Claude-Data")).into_iter().flatten().flatten() {
+            if is_package_family(&e.file_name().to_string_lossy()) {
+                consider(e.path());
+            }
+        }
+        for e in fs::read_dir(local.join("Packages")).into_iter().flatten().flatten() {
+            if is_claude_package(&e.file_name().to_string_lossy()) {
+                consider(e.path().join("LocalCache").join("Roaming").join("Claude"));
+            }
+        }
+    }
+    best.map(|(_, p)| p)
+}
+
+/// `<name>_<publisher hash>`, the way Desktop names its folders in `Claude-Data` (in lower case).
+/// A copy it has not finished (`~copying.<family>`) is not one.
+#[cfg(any(windows, test))]
+fn is_package_family(family: &str) -> bool {
+    family.split_once('_').is_some_and(|(name, publisher)| {
+        name.starts_with(|c: char| c.is_ascii_alphanumeric())
+            && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
+            && !publisher.is_empty()
+            && publisher.bytes().all(|b| b.is_ascii_alphanumeric())
+    })
+}
+
+/// Claude Desktop's Store packages, `Claude_<hash>` and `AnthropicPBC.Claude_<hash>`, among
+/// every app's in `%LOCALAPPDATA%\Packages`.
+#[cfg(any(windows, test))]
+fn is_claude_package(family: &str) -> bool {
+    is_package_family(family)
+        && family
+            .split_once('_')
+            .is_some_and(|(name, _)| ["Claude", "AnthropicPBC.Claude"].iter().any(|n| name.eq_ignore_ascii_case(n)))
+}
+
+fn default_desktop_logs(user_data: &Path) -> PathBuf {
+    if cfg!(target_os = "macos") {
+        home().join("Library").join("Logs").join("Claude")
+    } else {
+        user_data.join("logs")
+    }
+}
+
+/// The desktop app's own: the tool run by hand must share its lock, its saved sign-ins and what it
+/// remembers of the accounts.
+pub fn default_state_dir() -> PathBuf {
+    home().join(".local").join("share").join("claude-session-sync").join("engine")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::time::{Duration, SystemTime};
+
+    /// Every place a Windows build of Desktop has kept its data counts, and the one whose
+    /// `config.json` changed last wins. Another app's package and an unfinished copy never do.
+    #[test]
+    fn windows_data_is_found_wherever_desktop_keeps_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (roaming, local) = (tmp.path().join("Roaming"), tmp.path().join("Local"));
+        let package =
+            |family: &str| local.join("Packages").join(family).join("LocalCache").join("Roaming").join("Claude");
+        let touch = |dir: &Path, secs: u64| {
+            fs::create_dir_all(dir).unwrap();
+            let config = fs::File::create(dir.join("config.json")).unwrap();
+            config.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(secs)).unwrap();
+        };
+        touch(&package("Other_1a2b3c4d5e6f7"), 9_000);
+        touch(&local.join("Claude-Data").join("~copying.claude_pzs8sxrjxfjjc"), 9_000);
+        let places = [
+            roaming.join("Claude"),
+            package("Claude_pzs8sxrjxfjjc"),
+            package("AnthropicPBC.Claude_fnn82j28hfe8t"),
+            local.join("Claude-Data").join("claude_pzs8sxrjxfjjc"),
+            local.join("Claude-Data").join("anthropicpbc.claude_fnn82j28hfe8t"),
+        ];
+        for (i, dir) in places.iter().enumerate() {
+            touch(dir, 1_000 + i as u64);
+            assert_eq!(newest_windows_user_data(Some(&roaming), Some(&local)).as_ref(), Some(dir));
+        }
+        assert_eq!(newest_windows_user_data(None, None), None);
+    }
+
+    /// Desktop 3 moves a Store build's data out of its package and leaves a marker there. The
+    /// data is found in its new place, not in an older installer build's folder.
+    #[test]
+    fn windows_data_is_found_after_desktop_3_moves_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (roaming, local) = (tmp.path().join("Roaming"), tmp.path().join("Local"));
+        let old = local.join("Packages").join("Claude_pzs8sxrjxfjjc").join("LocalCache").join("Roaming").join("Claude");
+        let new = local.join("Claude-Data").join("claude_pzs8sxrjxfjjc");
+        for (dir, secs) in [(&roaming.join("Claude"), 1_000), (&old, 2_000)] {
+            fs::create_dir_all(dir).unwrap();
+            let config = fs::File::create(dir.join("config.json")).unwrap();
+            config.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(secs)).unwrap();
+        }
+        assert_eq!(newest_windows_user_data(Some(&roaming), Some(&local)), Some(old.clone()));
+        fs::create_dir_all(new.parent().unwrap()).unwrap();
+        fs::rename(&old, &new).unwrap();
+        fs::create_dir_all(&old).unwrap();
+        fs::write(old.join(".user-data-left.claude_pzs8sxrjxfjjc"), "").unwrap();
+        assert_eq!(newest_windows_user_data(Some(&roaming), Some(&local)), Some(new));
+    }
+}
+
+/// `CODEX_HOME`, or `~/.codex`.
+pub fn default_codex_home() -> PathBuf {
+    std::env::var_os("CODEX_HOME").filter(|v| !v.is_empty()).map_or_else(|| home().join(".codex"), PathBuf::from)
+}

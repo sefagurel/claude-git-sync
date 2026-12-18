@@ -28,7 +28,14 @@ lipo -create "$STAGE/bin-arm64" "$STAGE/bin-x86_64" -output "$APP/Contents/MacOS
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
 cp "$ROOT/Resources/ThirdPartyNotices.txt" "$APP/Contents/Resources/ThirdPartyNotices.txt"
 
-ENGINE="${CC_SAME:-/Applications/Claude Session Sync.app/Contents/MacOS/cc-same}"
+if [ -n "${CC_SAME:-}" ]; then
+  ENGINE="$CC_SAME"
+  [ -x "$ENGINE" ] || { echo "CC_SAME does not point to an executable: $ENGINE" >&2; exit 1; }
+elif [ -x "$BUILD/engine/cc-same" ]; then
+  ENGINE="$BUILD/engine/cc-same"
+else
+  ENGINE="/Applications/Claude Session Sync.app/Contents/MacOS/cc-same"
+fi
 if [ -x "$ENGINE" ]; then
   install -m 755 "$ENGINE" "$APP/Contents/MacOS/cc-same"
 else

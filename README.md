@@ -375,9 +375,18 @@ The app ends up in `build/Claude Git Sync.app`, built for both Apple silicon and
 - `scripts/dev_build.sh` makes a quick debug build in `build/dev/`.
 - `scripts/release.sh` builds the app and runs all test suites at once; `scripts/release.sh dmg` also creates a DMG.
 - `scripts/notarize.sh` signs the app with a Developer ID certificate, has Apple notarize it and builds a signed DMG.
-- **Switch** and **Sign In** use a build of [cc-same](https://github.com/songkeys/cc-same). `build.sh` bundles the
-  binary that `CC_SAME` points to. Without it those two buttons report that the engine is missing; everything else
+- **Switch** and **Sign In** use the account engine in `engine/`, a modified build of
+  [cc-same](https://github.com/songkeys/cc-same) written in Rust. `scripts/build_engine.sh` builds it for both
+  architectures into `build/engine/cc-same` (it needs [Rust](https://rustup.rs)), and `build.sh` bundles it from there,
+  or from wherever `CC_SAME` points. Without it those two buttons report that the engine is missing; everything else
   works.
+
+### Releases
+
+Every merge into `main` is built and tested on GitHub (`.github/workflows/release.yml`), and so is every pull request.
+After the maintainer approves the run, the app is signed with the Developer ID certificate, notarized by Apple and
+published as a new release (`v0.1.1`, `v0.1.2`, …); the Homebrew cask is updated at the same time. The signing keys
+live only in a protected `release` environment that runs on `main` and waits for that approval.
 
 ### Tests
 
@@ -404,7 +413,8 @@ Set `CGS_BINARY` to the app binary to test a specific build (`scripts/release.sh
 ## Credits
 
 Account switching uses [cc-same](https://github.com/songkeys/cc-same) by Songkeys, released under the MIT License.
-The app bundles a modified build of it; its license is included in the app.
+The app bundles a modified build of it; its source is in `engine/` (`engine/UPSTREAM.md` lists the changes) and its
+license is included in the app.
 
 ## License
 
