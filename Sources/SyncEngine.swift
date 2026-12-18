@@ -536,7 +536,7 @@ final class SyncEngine {
                 git.clearScratch()
                 throw error
             }
-            let commit = try git.commit(base: tip, adds: adds.map { ($0.path, GitHash.blob($0.data)) }, removes: [], message: say("Claude Git Sync: repo template", "Claude Git Sync: depo şablonu"))
+            let commit = try git.commit(base: tip, adds: adds.map { ($0.path, GitHash.blob($0.data)) }, removes: [], message: "Claude Git Sync: repo template")
             let outcome = try git.push(commit)
             git.clearScratch()
             if outcome == .accepted {
@@ -1473,7 +1473,7 @@ final class SyncEngine {
                 done += bytes
                 continue
             }
-            let commit = try git.commit(base: tip, adds: adds, removes: removes, message: say("\(options.host): \(sentCount) files, \(SyncEngine.megabytes(bytes))", "\(options.host): \(sentCount) dosya, \(SyncEngine.megabytes(bytes))"))
+            let commit = try git.commit(base: tip, adds: adds, removes: removes, message: "\(options.host): \(sentCount) files, \(SyncEngine.megabytes(bytes))")
             enter(.pushing)
             let outcome = try git.push(commit) { [weak self] line in
                 guard let percent = SyncEngine.percent(line, "Writing objects") else { return }
