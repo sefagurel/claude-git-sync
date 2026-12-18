@@ -143,6 +143,8 @@ final class AppModel: ObservableObject {
     @Published var claudeOpen = ClaudeApp.isRunning
     @Published var requestedPage: Page?
     @Published var statusRequested = false
+    @Published var versionSince: Date?
+    @Published var readyUpdate: String?
     var isSample = false
     var samplePending: [Assignment] = []
 
@@ -182,10 +184,18 @@ final class AppModel: ObservableObject {
     }
 
     private func startUpdates() {
-        if let from = UserDefaults.standard.string(forKey: "updatedFrom") {
-            UserDefaults.standard.removeObject(forKey: "updatedFrom")
+        let defaults = UserDefaults.standard
+        let from = defaults.string(forKey: "updatedFrom")
+        if let from {
+            defaults.removeObject(forKey: "updatedFrom")
             Log.write(say("update: now running \(Log.number) (was \(from))", "güncelleme: artık \(Log.number) çalışıyor (önceki \(from))"))
         }
+        let running = "\(Log.number) \(Log.built ?? "")"
+        if defaults.string(forKey: "versionSeen") != running {
+            defaults.set(running, forKey: "versionSeen")
+            defaults.set(Date(), forKey: "versionSince")
+        }
+        versionSince = defaults.object(forKey: "versionSince") as? Date
         if let blocker = Updater.blocker {
             Log.write(say("update: automatic updates are off: \(blocker)", "güncelleme: kendiliğinden güncelleme kapalı: \(blocker)"))
             return
@@ -214,6 +224,7 @@ final class AppModel: ObservableObject {
                 switch result {
                 case .success(let staged?):
                     self.stagedUpdate = staged
+                    self.readyUpdate = staged.version
                     self.installUpdate(staged)
                 case .success(nil):
                     break
@@ -222,6 +233,16 @@ final class AppModel: ObservableObject {
                 }
             }
         }
+    }
+
+    var versionLine: String {
+        let number = Log.number
+        guard let versionSince else { return say("Version \(number)", "Sürüm \(number)") }
+        return say("Version \(number) · updated \(Texts.moment(versionSince))", "Sürüm \(number) · güncellendi: \(Texts.moment(versionSince))")
+    }
+
+    var readyUpdateLine: String? {
+        readyUpdate.map { say("Version \($0) is ready and installs when the app is idle", "\($0) sürümü hazır; uygulama boşta kalınca kurulacak") }
     }
 
     private var mainWindowVisible: Bool {
@@ -240,6 +261,7 @@ final class AppModel: ObservableObject {
         } catch {
             lock.release()
             stagedUpdate = nil
+            readyUpdate = nil
             Log.write(say("update: couldn't install \(staged.version): \(Log.describe(error))", "güncelleme: \(staged.version) kurulamadı: \(Log.describe(error))"))
             return
         }

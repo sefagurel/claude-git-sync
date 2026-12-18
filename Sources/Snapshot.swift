@@ -5,6 +5,7 @@ extension AppModel {
     static func sample(_ state: String) -> AppModel {
         let model = AppModel(loads: false)
         model.isSample = true
+        model.versionSince = Calendar.current.date(byAdding: .hour, value: -3, to: Date())
         model.collapsed = state == "daraltilmis" ? ["r1"] : []
         let personal = "aaaaaaaa-0000-4000-8000-000000000001"
         let work = "aaaaaaaa-0000-4000-8000-000000000002"

@@ -55,12 +55,21 @@ struct MenuView: View {
                 .buttonStyle(.push())
             }
             HStack {
-                Button(say("Open Window", "Pencereyi aç")) { showWindow() }
+                Button(say("Open App", "Uygulamayı aç")) { showWindow() }
                     .buttonStyle(.push(height: 24))
                 Spacer()
                 Button(say("Quit", "Çık")) { NSApp.terminate(nil) }
                     .buttonStyle(.push(height: 24))
             }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.versionLine)
+                if let ready = model.readyUpdateLine {
+                    Text(ready)
+                }
+            }
+            .font(.small)
+            .foregroundStyle(Palette.muted)
+            .padding(.horizontal, 2)
         }
         .id(model.language)
         .padding(12)
