@@ -350,6 +350,41 @@ extension SessionsPage {
         }
     }
 
+    @ViewBuilder
+    private func keepItems(_ rows: [SessionRow], _ bulk: Bool) -> some View {
+        let own = rows.filter { !model.keptMarks.isDisjoint(with: KeptHere.names($0)) }
+        let free = rows.filter { !$0.keptHere }
+        let folder = bulk ? "" : rows.first?.folder ?? ""
+        let help = say("New messages are neither pushed nor pulled on this Mac. What is already in the repository stays there.",
+                       "Yeni mesajları bu Mac'ten gönderilmez, bu Mac'e indirilmez. Repoda olan yerinde kalır.")
+        let keep = { (names: Set<String>, kept: Bool) in
+            model.keep(names, kept)
+            panel = nil
+        }
+        if !free.isEmpty {
+            MenuRow(title: say("Don't Sync", "Bunu eşitleme") + (free.count < rows.count ? " (\(free.count))" : ""), symbol: "nosign", enabled: !locked) {
+                keep(free.reduce(into: []) { $0.formUnion(KeptHere.names($1)) }, true)
+            }
+            .help(help)
+        }
+        if !free.isEmpty, !folder.isEmpty {
+            MenuRow(title: say("Don't Sync This Folder", "Klasörünü eşitleme"), symbol: "folder.badge.minus", enabled: !locked) { keep([folder], true) }
+                .help((folder as NSString).abbreviatingWithTildeInPath + "\n" + say("Its other sessions, and the ones you open there later, aren't synced either.",
+                                                                                 "İçindeki öteki oturumlar ve orada sonradan açacaklarınız da eşitlenmez.") + "\n" + help)
+        }
+        if !own.isEmpty {
+            MenuRow(title: say("Sync Again", "Yeniden eşitle") + (own.count < rows.count ? " (\(own.count))" : ""), symbol: "arrow.triangle.2.circlepath", enabled: !locked) {
+                keep(own.reduce(into: []) { $0.formUnion(KeptHere.names($1)) }, false)
+            }
+        }
+        if !bulk, let marked = KeptHere(paths: model.paths).folder(of: folder, model.keptMarks) {
+            MenuRow(title: say("Sync This Folder Again", "Klasörünü yeniden eşitle"), symbol: "folder.badge.plus", enabled: !locked) { keep([marked], false) }
+                .help((marked as NSString).abbreviatingWithTildeInPath)
+        } else if own.isEmpty, free.isEmpty {
+            MenuRow(title: say("Not synced, like its parent session", "Üst oturumu gibi eşitlenmiyor"), symbol: "nosign", enabled: false) {}
+        }
+    }
+
     private func rowMenu(_ menu: RowMenu, _ frame: CGRect) -> some View {
         let rows = menu.bulk ? listed.filter { picked.contains($0.id) } : listed.filter { $0.id == menu.row } + (listed.contains { $0.id == menu.row } ? [] : model.rows.filter { $0.id == menu.row })
         let moves = moves
@@ -367,6 +402,8 @@ extension SessionsPage {
                 menuRule
             }
             moveItems(ids, moves)
+            if [SessionShelf.active, .archived, .deleted].contains(where: { !moves.affected(ids, to: $0).picked.isEmpty }) { menuRule }
+            keepItems(rows, menu.bulk)
             if !doomed.isEmpty {
                 menuRule
                 MenuRow(title: say("Delete from Disk…", "Diskten sil…") + part, symbol: "externaldrive.badge.minus", tint: Palette.red, enabled: !locked) {

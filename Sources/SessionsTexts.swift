@@ -64,10 +64,15 @@ extension SessionsPage {
         case .up: return say("ahead", "burada ileride")
         case .sleeping: return say("won't pull", "inmeyecek")
         case .folder: return say("new folder", "klasör açılacak")
+        case .kept: return say("not synced", "eşitlenmiyor")
         }
     }
 
     func badge(_ row: SessionRow) -> Badge? {
+        if row.keptHere {
+            return Badge(kind: .kept, icon: "nosign", text: say("Kept on this Mac · new messages are neither pushed nor pulled", "Bu Mac'te kalıyor · yeni mesajları ne gider ne iner"),
+                         tint: Palette.muted, soft: Palette.fillDeep)
+        }
         guard let preview = model.preview else { return nil }
         let folder = row.transcripts.contains { preview.flows[$0]?.folder == true }
         guard var found = flowBadge(row, preview) else {
@@ -150,7 +155,8 @@ extension SessionsPage {
         let parts = say("Total of all its files on this Mac: transcripts (including older ones left by rewinds and continuations), sub-agent and tool output files, and Claude's file backups",
                         "Bu Mac'teki bütün dosyalarının toplamı: konuşma dökümleri (geri sarma ve devamlardan kalan eskiler dahil), alt ajan ve araç çıktısı dosyaları, Claude'un dosya yedekleri")
         if model.settings.remote.isEmpty { return parts }
-        return (row.onlyHere ? say("Only on this Mac, not \(Place.on) yet; the next sync pushes it.", "Yalnız bu Mac'te, henüz \(Place.on) değil; eşitleyince gider.")
+        return (row.keptHere ? say("Kept on this Mac; not synced.", "Bu Mac'te kalıyor; eşitlenmiyor.")
+                : row.onlyHere ? say("Only on this Mac, not \(Place.on) yet; the next sync pushes it.", "Yalnız bu Mac'te, henüz \(Place.on) değil; eşitleyince gider.")
                 : say("On this Mac and on GitHub.", "Hem bu Mac'te hem GitHub'da.")) + "\n\n" + parts
     }
 

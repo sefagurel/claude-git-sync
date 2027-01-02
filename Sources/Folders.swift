@@ -35,6 +35,11 @@ struct FolderMaker {
     static func firstFolder(_ url: URL) -> String? {
         guard let size = FileOps.info(url.path)?.size, size > 0,
               let head = try? FileOps.read(url, offset: 0, length: min(size, 256 << 10)) else { return nil }
+        return firstFolder(head)
+    }
+
+    static func firstFolder(_ data: Data) -> String? {
+        let head = data.prefix(256 << 10)
         let needle = Data("\"cwd\"".utf8)
         for line in head.split(separator: 10) where line.range(of: needle) != nil {
             if let object = RecordRules.decode(Data(line)), let cwd = object["cwd"] as? String, cwd.hasPrefix("/") { return cwd }

@@ -34,6 +34,7 @@ struct SessionRow: Identifiable, Codable, Equatable {
     var sessions: Set<String> = []
 
     var talkHere = false
+    var keptHere = false
 
     var onlyRemote: Bool { !talkHere && host != nil }
     var onlyHere: Bool { talkHere && host == nil }

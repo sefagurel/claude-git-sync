@@ -209,13 +209,13 @@ struct Cutter {
         }
     }
 
-    func run(local: [String: LocalFile], remote: RemoteTree, git: GitStore, live: Set<String>, host: String, dryRun: Bool) throws -> Outcome {
+    func run(local: [String: LocalFile], remote: RemoteTree, git: GitStore, live: Set<String>, host: String, dryRun: Bool, skip: Set<String> = []) throws -> Outcome {
         var outcome = Outcome()
         var marked: [String: RewindCut] = [:]
         for data in try SmallFiles(paths: paths, layout: layout).read(Cutter.root, remote: remote, git: git, keep: !dryRun).values {
-            if let cut = try? JSONDecoder().decode(RewindCut.self, from: data) { marked[cut.id] = cut }
+            if let cut = try? JSONDecoder().decode(RewindCut.self, from: data), !skip.contains(cut.id) { marked[cut.id] = cut }
         }
-        let asked = requests()
+        let (asked, later) = (requests().filter { !skip.contains($0.id) }, requests().filter { skip.contains($0.id) })
         var cuts = marked
         for cut in asked { cuts[cut.id] = cuts[cut.id].map { $0.joined(cut) } ?? cut }
         outcome.ids = Set(cuts.keys)
@@ -278,7 +278,7 @@ struct Cutter {
             guard !refused.contains(cut.id) else { return false }
             return marked[cut.id].map { $0.keep > cut.keep || !Set($0.messages).isSuperset(of: cut.messages) } ?? true
         }
-        if left != asked { save(left) }
+        if left != asked { save(left + later) }
         return outcome
     }
 }

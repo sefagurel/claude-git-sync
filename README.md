@@ -213,6 +213,10 @@ first account, then choose **Add all … listed sessions** in the second account
     repository. Older commits still contain them, because the history is never rewritten. The confirmation warns you
     when no other session contains all of its messages.
 - Files deleted on this Mac go to the macOS Trash.
+- **Don't Sync** in the same menu keeps a session and its sub-sessions on this Mac: new messages are neither pushed nor
+  pulled. **Don't Sync This Folder** does the same for a whole folder, including sessions you open there later and those from
+  the terminal. What is already in the repository stays there; **Sync Again** picks up where it left off. The choice
+  belongs to this Mac and isn't sent to the others.
 
 <p align="center"><img src="docs/screenshots/en/delete-everywhere.png" alt="Delete Everywhere confirmation" width="880"></p>
 
@@ -411,7 +415,7 @@ secrets of that environment. Installed apps pick up a new release on their own w
 ### Tests
 
 - `python3 -I scripts/trials/two_macs.py <empty folder>`: four simulated Macs and a local repository, 393 checks.
-- `python3 -I scripts/trials/edge_cases.py <empty folder>`: 59 edge cases running in parallel, 1,439 checks.
+- `python3 -I scripts/trials/edge_cases.py <empty folder>`: 60 edge cases running in parallel, 1,522 checks.
 - `python3 -I scripts/trials/other_host.py <empty folder>`: non-GitHub servers over real HTTP Git, 67 checks.
 - `scripts/trials/pencere/`: draws the window off-screen and takes screenshots; the pictures in this README come
   from it.

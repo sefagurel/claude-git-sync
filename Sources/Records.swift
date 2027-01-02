@@ -753,7 +753,7 @@ struct RecordSync {
                 index.files[markerPath] = nil
             }
         }
-        if moved { local = load() }
+        if moved { local = load().filter { !skipped($0.value.object) } }
         let known = index.files.keys.filter { layout.isRecord($0) }
         for path in Set(local.keys).union(remote.keys.filter { RecordSync.identity($0) != nil }).union(known).sorted() where !held.contains(path) {
             guard let identity = RecordSync.identity(path), let folder = folder(path) else { continue }
@@ -919,7 +919,7 @@ struct RecordSync {
                 }
             }
         }
-        local = load()
+        local = load().filter { !skipped($0.value.object) }
         var copies: [String: [LocalRecord]] = [:]
         for record in local.values {
             if let identity = RecordSync.identity(record.path) { copies[identity.session, default: []].append(record) }

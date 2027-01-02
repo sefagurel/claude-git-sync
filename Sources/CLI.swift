@@ -24,6 +24,7 @@ enum CommandLineInterface {
               context S       Print how full session S's context is: tokens, the model's limit, percent, number of compactions
               allow-secrets S Push session S although an access token was found in it
               hide A on|off   Hide account A in the app's lists or show it again; nothing is deleted
+              keep S|F on|off    Keep session S, or the sessions in folder F, on this Mac only: nothing is pushed or pulled; what is in the repository stays
               move T S…       Move sessions S to state T (active, archived, deleted); a deleted one is restored first
               holding S…      Whether another session holds all of session S's messages, and how many side files only S has
               rewinds S       Print session S's rewinds and how many messages can be deleted (not their text)
@@ -66,6 +67,7 @@ enum CommandLineInterface {
               context O       O oturumunun context doluluğunu yaz: token, modelin sınırı, yüzde, sıkıştırma sayısı
               allow-secrets O İçinde erişim anahtarı bulunduğu için gönderilmeyen O oturumunu yine de göndermeye izin ver
               hide H on|off   H hesabını uygulamanın listelerinde gizle ya da yeniden göster; hiçbir şey silinmez
+              keep O|K on|off    O oturumunu ya da K klasöründekileri yalnız bu Mac'te tut: ne gönderilir ne indirilir; repodaki silinmez
               move D O…       O oturumlarını D durumuna (active, archived, deleted) gönder; silinmiş olan önce geri getirilir
               holding O…      O oturumunun bütün mesajlarını içeren başka oturum var mı, yalnız onda kalan kaç yan dosya var
               rewinds O       O oturumunun geri sarmalarını ve silinebilecek mesaj sayısını yaz (metni yazmaz)
@@ -236,7 +238,8 @@ enum CommandLineInterface {
                 try IconMaker.write(to: URL(fileURLWithPath: target))
                 return 0
             case "sessions":
-                let rows = Assigner(paths: paths).rows()
+                var rows = Assigner(paths: paths).rows()
+                KeptHere(paths: paths).attach(&rows, try KeptHere(paths: paths).marks())
                 if json {
                     let encoder = JSONEncoder()
                     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -526,6 +529,30 @@ enum CommandLineInterface {
                 }
                 AllowedSecrets(paths: paths).add(holds.flatMap(\.marks))
                 print(say("It will be pushed in the next sync", "Sonraki eşitlemede gönderilecek"))
+                return 0
+            case "keep":
+                guard positional.count == 2, ["on", "off"].contains(positional[1]) else {
+                    print(usage)
+                    return 2
+                }
+                var names: Set<String> = [positional[0]]
+                if !positional[0].hasPrefix("/") {
+                    let find = { (rows: [SessionRow]) in rows.first { KeptHere.names($0).contains(positional[0]) } }
+                    var found = find(Assigner(paths: paths).rows())
+                    if found == nil {
+                        options.dryRun = true
+                        let engine = SyncEngine(paths: paths, settings: settings, options: options)
+                        _ = try engine.run()
+                        found = find(Assigner(paths: paths).rows(incoming: engine.preview?.listed ?? [:]))
+                    }
+                    guard let row = found else {
+                        print(say("Session not found", "Oturum bulunamadı"))
+                        return 1
+                    }
+                    names = KeptHere.names(row)
+                }
+                try KeptHere(paths: paths).set(names, kept: positional[1] == "on")
+                print(positional[1] == "on" ? say("It stays on this Mac only", "Yalnız bu Mac'te kalacak") : say("It will sync again", "Yeniden eşitlenecek"))
                 return 0
             case "accounts":
                 for account in AccountDirectory.list(paths, detect: true) {

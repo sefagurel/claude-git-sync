@@ -214,7 +214,7 @@ struct SessionDetailPage: View {
     private func load() {
         let row = row
         let paths = model.paths
-        let incoming = Array((model.preview?.incoming ?? [:]).values)
+        let incoming = Array((model.preview?.listed ?? [:]).values)
         DispatchQueue.global(qos: .userInitiated).async {
             let made = SessionDetail.load(row, paths: paths, incoming: incoming)
             DispatchQueue.main.async {

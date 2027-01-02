@@ -57,7 +57,7 @@ struct SessionsPage: View {
     }
 
     struct Badge {
-        enum Kind { case down, up, both, fork, coming, fresh, waiting, busy, sleeping, folder }
+        enum Kind { case down, up, both, fork, coming, fresh, waiting, busy, sleeping, folder, kept }
         var kind: Kind
         var icon: String
         var text: String
@@ -127,7 +127,7 @@ struct SessionsPage: View {
                         titles: Dictionary(model.accounts.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first }),
                         scope: scope, shelf: model.sessionShelf, search: search, filter: model.sessionFilter, grouping: model.sessionGrouping,
                         sort: model.sessionSort, ascending: model.sessionAscending, collapsed: model.collapsed,
-                        collapsedGroups: model.collapsedGroups, changing: { badge($0) != nil }, effective: effective)
+                        collapsedGroups: model.collapsedGroups, changing: { badge($0).map { $0.kind != .kept } ?? false }, effective: effective)
     }
 
     var visible: [SessionRow] {
